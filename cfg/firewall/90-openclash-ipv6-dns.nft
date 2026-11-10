@@ -1,0 +1,6 @@
+# Included inside table inet fw4 by firewall4.
+# LAN DNS over IPv6 uses the same Mihomo resolver as IPv4.
+chain oc_ipv6_dns_redirect {
+    type nat hook prerouting priority dstnat - 1; policy accept;
+    iifname "br-lan" meta nfproto ipv6 meta l4proto { tcp, udp } th dport 53 counter redirect to :7874 comment "OpenClash LAN IPv6 DNS"
+}

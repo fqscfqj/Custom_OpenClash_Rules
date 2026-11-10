@@ -1,6 +1,14 @@
 # Custom OpenClash Rules
 
-个人用。路由器 OpenWrt 25.12.5 (x86/64) + OpenClash 0.47.171 + Mihomo Meta。
+个人用。路由器 OpenWrt 25.12.5 (x86/64) + OpenClash 0.48.013 + Mihomo Meta。
+
+## 当前部署（2026-11-10）
+
+- 原生覆写模块将“自建节点自动选择”和“下载自动选择”改为自建优先、独立美国节点备用的 `fallback`，保留原有面板选择与 AI 出口地区。
+- 所有自动组空筛选时使用 `REJECT`，不再静默回退 `COMPATIBLE` / `DIRECT`；Provider 默认验证 TLS 证书。
+- LAN 的 IPv4 和 IPv6 TCP/UDP 53 都转发至 Mihomo `7874`；国内原生 IPv6、DHCPv6-PD、BT/PT 端口直连保持不变。
+- 已启用实际使用的 GeoIP DAT 更新，并将每周维护任务错开到周一 02:00 至 06:00。
+- 部署、验证、维护时间和回滚说明见 [实施记录](docs/optimization-20261110.md)。下方保留有明确日期的历史测速与排障记录；现状以本节和实施记录为准。
 
 ## DNS 防泄漏
 
@@ -10,7 +18,7 @@
 - 代理节点与 Provider 域名使用运营商 DNS 与阿里 DNS 直连解析，确保 Mihomo 冷启动、Provider 缓存为空时也能先取得节点，避免 DoH 自举回环。
 - **防回归约束：**不要把 `default-nameserver` 或 `proxy-server-nameserver` 全部替换成依赖代理的 DoH；历史提交 `1a09574` 曾因此造成冷启动自举回环，`05aaed2` 已恢复可靠的直连解析链路。
 - 新生成配置的“🚀 手动选择”默认使用“♻️ 自动选择”；“🎯 全球直连”保留为手工回退选项。Provider 首次加载失败时可先手动切至直连排障。
-- OpenClash 建议使用 Meta/Mihomo 内核。本仓库对应的 Kwrt/OpenClash 环境使用**「防火墙转发」**（`enable_redirect_dns=2`）：LAN 的 IPv4 `53/TCP+UDP` 由 nftables 直接 redirect 到 Mihomo `7874`，Dnsmasq 不再参与 IPv4 解析（只剩 DHCP，以及 IPv6 地址上的 DNS 兜底，见下文）；关闭“追加上游 DNS”和“追加默认 DNS”。
+- OpenClash 使用**「防火墙转发」**（`enable_redirect_dns=2`）：IPv4 DNS 由原生规则 redirect 到 Mihomo `7874`；LAN IPv6 DNS 由持久化 firewall4 include 转发到相同端口。Dnsmasq 保留 DHCP 与本地租约名解析；关闭“追加上游 DNS”和“追加默认 DNS”。
 - 如使用配置文件内置 DNS，请关闭 OpenClash 覆写设置里的“自定义上游 DNS 服务器”，不要只关闭“追加上游 DNS”。
 - 如必须启用“自定义上游 DNS 服务器”，需在下方“设置自定义上游 DNS 服务器”中至少添加一条 `NameServer` 组服务器，否则 OpenClash 会提示 `配置文件 DNS 选项下的 Nameserver 必须设置服务器`。
 - 端口直连规则已排除 53/784/853/5353/8853，避免 DNS/DoT/DoQ 被直连放行。
@@ -57,13 +65,17 @@ curl -s -H "Authorization: Bearer <secret>" http://127.0.0.1:9090/rules | head -
 
 原先用 `script/openclash_custom_overwrite.sh`（ruby 解析回写 YAML）在配置生成后注入几处设置。现在改为 **OpenClash 原生「覆写模块」** `cfg/overwrite/Custom_Clash.conf`：不需要往路由器部署任何脚本，语法与 OpenClash 自带的 `res/overwrite/default` 同源。
 
-`[YAML]` 段在 `yml_change.sh` / `yml_rules_change.sh` 之后合并，因此能覆盖订阅转换与插件脚本的输出。它做三件事：
+`[YAML]` 段在 `yml_change.sh` / `yml_rules_change.sh` 之后合并，因此能覆盖订阅转换与插件脚本的输出。当前职责：
 
 | 目标 | 覆写写法 | 作用 |
 | --- | --- | --- |
-| `dns.fake-ip-range6` | `fake-ip-range6-:` | 删键。防回归：一旦有值，境外域名会拿到无法路由的 fake IPv6 |
-| 自动选择组 | `proxy-groups*` + `where.name: '/下载自动选择/'` | 注入 `max-failed-times: 2` / `lazy: false` / `timeout: 3000`，掉线后尽快切走 |
-| proxy-provider | `proxy-providers*` + `where.key: '/^.+$/'` | 注入 `health-check.timeout: 3000`（5s → 3s），强制健康检查更快判掉死节点 |
+| `dns.fake-ip-range6` | `fake-ip-range6-:` | 删键，保持境外域名不生成 Fake IPv6 |
+| 自建池、美国备用池 | `proxy-groups+` | 独立候选池，美国备用池排除自建节点 |
+| 自建、下载自动选择 | `proxy-groups*` | 改为 `fallback`，自建优先、美国备用，120s 非惰性探测 |
+| 全部 `url-test` | `<proxy-groups>*` | 固定 IP 探测、空组 `REJECT`、3s 超时、连续两次失败触发检查 |
+| proxy-provider | `proxy-providers*` | 固定 IP 探测、非惰性检查、3s 超时、TLS 证书验证 |
+
+健康检查使用 `https://1.1.1.1/cdn-cgi/trace`，避免出口故障时依赖经该出口解析探测域名。它只衡量可达性和延迟，不代表下载吞吐。Provider 仍每 300s 检查，上层 fallback 每 120s 检查，不承诺无损或瞬时切换。
 
 **部署（二选一，改完必须重启 OpenClash；`reload` 不会重跑覆写）**
 
@@ -179,29 +191,16 @@ uci commit openclash
 /etc/init.d/openclash restart
 ```
 
-### 已移除 IPv6 兜底脚本（2026-10）
+### IPv6 DNS 接管（2026-11）
 
-切到「防火墙转发」后 Dnsmasq 不再转发到 Mihomo，原先挂在 `/etc/openclash/custom/openclash_custom_firewall_rules.sh` 里的两条规则（把内网 IPv6 DNS 劫持到 dnsmasq、拒绝非中国大陆 IPv6 出网）都失去了原有作用，因此整份脚本已删除：仓库里 `script/openclash_custom_firewall_rules.sh` 移除，路由器上的同名文件也已删除（备份在 `/root/oc-backup-20261018/`）。
+LAN 的 IPv4 TCP/UDP 53 由 OpenClash 原生 `openclash_dns_redirect` 链接管，IPv6 TCP/UDP 53 由 [firewall4 规则](cfg/firewall/90-openclash-ipv6-dns.nft) 的 `oc_ipv6_dns_redirect` 链接管，目标均为 Mihomo `7874`。IPv6 规则仅匹配 `br-lan` 入站，不接管路由器自身的解析，也不开放 WAN 入站。
 
-**当前 DNS 路径：** LAN 的 IPv4 `53/TCP+UDP` 全部由 nftables（`openclash_dns_redirect` 链）redirect 到 `:7874`，所以国内域名拿到真实 A/AAAA、境外域名只拿到 fake IPv4、AAAA 为空。
-
-- **必须把 53 加进 `wan_ac_black_ports`（「WAN 绕过端口」）**：`openclash_mangle` 里有一条泛化的透明 UDP 代理（`tproxy :7895`，`enable_udp_proxy=1`），它在 dstnat 之前执行，会把发往境外地址的 UDP 53（`8.8.8.8`、`1.1.1.1` 等）当成普通 UDP 流量接走 → 表现为 dig 超时。加上 53 后该链提前 `return`，查询才能落到 DNS 劫持链；实测 `dig @8.8.8.8`、`dig @1.1.1.1` 都返回 `198.18.x.x`。
-- **IPv6 地址上的 DNS** 仍不在 OpenClash 原生劫持范围内（规则只匹配 `nfproto ipv4`），这类查询由 dnsmasq/上游直接解析。
-
-局域网主机名（DHCP 租约名）由 `nameserver-policy` 的 `"+.lan": 127.0.0.1:53` 交回 dnsmasq：防火墙转发模式下 dnsmasq 已不再指向 7874，不会形成回环；实测 `m910s.lan` 解析正常。
-
-**代价（2026-10-18 切换后实测）：**
-
-| 场景 | 有脚本时 | 现在 |
-| --- | --- | --- |
-| 终端硬编码境外 IPv6 DNS（如 `2001:4860:4860::8888`） | 被 53 劫持到 Mihomo，境外无 AAAA | 直接经上游递归解析，可能拿到真实/污染 AAAA（实测 `www.google.com` → `2001::1`） |
-| 终端用路由器的 IPv6 地址做 DNS | 同样被劫持到 Mihomo | 由 dnsmasq 用运营商 DNS 解析，结果同上 |
-| 终端拿到境外可用 AAAA | 内网→WAN 的境外 IPv6 被 `reject with tcp reset`，约 2s 回落 IPv4 | 不再拦截：能通的站直连（绕过代理），不通的站挂到超时（实测 `curl -6` 到 Cloudflare 8s 超时） |
-| 局域网主机名（DHCP 租约名，如 `m910s.lan`） | 由 dnsmasq 解析 | 由 `nameserver-policy` 指回 dnsmasq，解析正常 |
-
-需要恢复其中任一条能力时，从 git 历史取回脚本即可（`git show <commit>:script/openclash_custom_firewall_rules.sh`），也可以只保留「拒绝境外 IPv6」那一段；恢复时注意把 IPv6 DNS 劫持的目标从 `:53` 改成 `:7874`，否则规则会落到已不转发 Mihomo 的 dnsmasq 上。
-
-局域网主机名如需继续解析，可在基础模板的 `dns.nameserver-policy` 里把 `+.lan` 指到 `127.0.0.1:53`（租约仍在 dnsmasq 里；防火墙转发模式下 dnsmasq 不再指向 7874，不会形成回环）。
+- IPv6 规则安装在 `/etc/nftables.d/90-openclash-ipv6-dns.nft`，由 firewall4 自动加载；不依赖被移除的自定义防火墙脚本。
+- IPv4 仍必须把 `53` 放进 `wan_ac_black_ports`，让 UDP DNS 绕过较早执行的 TProxy，随后进入 DNS redirect。
+- 终端即使指定路由器 IPv6 地址或硬编码境外 IPv6 DNS，普通 53 端口查询也会得到相同的分流结果：境外 Fake-IP/空 AAAA，国内真实 AAAA。
+- 局域网租约域名仍通过 `nameserver-policy` 的 `+.lan: 127.0.0.1:53` 交给 dnsmasq；dnsmasq 不再指向 7874，不形成回环。
+- 本轮没有恢复“拒绝非中国大陆 IPv6 出网”。自带 DoH/DoT、缓存 AAAA 和字面 IPv6 连接不受普通 53 端口劫持控制；这不是严格的全部 IPv6 防绕过方案。
+- OpenClash 停止后，这条持久化 IPv6 DNS 规则不会自动删除；此时 IPv6 DNS 失败而不会回落到明文上游。需要停用时应同时撤下规则，参见实施记录中的回滚方法。
 
 ### 验证方法
 
@@ -258,7 +257,7 @@ dig <主机名>.lan                                      # 期望对应 LAN IP
 
 - 吞吐没有优势：境外原生 IPv6 与代理几乎持平（7.6 vs 7.1 MB/s），TLS 反而更慢（0.42–0.88s vs ≈0.5s）。
 - 行为不可预测：被墙站点即使拿到真实 AAAA 也完全不通（TCP 443 被阻断/黑洞），而未屏蔽站点能通 —— 结果是同一台设备上“有的站走 IPv6、有的站走 IPv4 代理”，排障困难。
-- 明文 DNS 的 AAAA 会被污染：实测 AliDNS 对 `www.google.com` 返回 `2001::1`，连上去就是 6–12s 黑洞超时。本配置对 `geosite:google` 等走加密 DNS 不受影响，但任何自带明文 DNS 的终端都会踩坑——脚本移除前靠 53 端口劫持 + 兜底拒绝兜住，现在只能靠终端侧不用明文/境外 DNS。
+- 明文 DNS 的 AAAA 会被污染：2026-10 实测 AliDNS 对 `www.google.com` 返回 `2001::1`。2026-11 已补齐 LAN IPv6 TCP/UDP 53 接管，普通硬编码 DNS 的这条绕过路径已修复；DoH/DoT、缓存 AAAA 和字面 IPv6 仍需另行管理。
 - 国内 IPv6 收益明显（taobao 首字节 16ms、整页 70ms），因此 **国内保留 IPv6 + 境外一律 IPv4** 是当前线路下的最优组合。
 
 当前没有 IPv6 拒绝规则，因此不需要白名单。若从历史版本恢复兜底脚本，白名单仍在脚本顶部：
@@ -279,69 +278,17 @@ NON_CN_IPV6_ALLOW="2606:4700::/32 2a06:98c1::/32"   # 例：Cloudflare
 
 - 启动日志里出现 `[Warning] Please Note That Network May Abnormal With IPv6's DHCP Server` 属**预期现象**：OpenClash 只要看到「IPv6 代理流量=关闭」且 LAN 的 DHCPv6 服务未禁用就会提示。本方案正是要“有 IPv6 地址、但 IPv6 不进内核”，忽略即可（该提示出现在 `/etc/init.d/openclash` 的 `ipv6_enable=0 && dhcp.lan.dhcpv6 != disabled` 分支）。
 - **不要把 LAN 的 DHCPv6 服务一刀切关掉**。本环境存在下级设备做 DHCPv6-PD（`ip -6 route` 里能看到 `2408:...::/62 via fe80::x dev br-lan` 这类经 br-lan 的委派路由），关掉 DHCPv6 会直接断掉下级网段的 IPv6。只在“确认没有下级 IPv6 路由器/Mesh”时才考虑 `RA=server + DHCPv6=off` 的极简组合。
-- 终端上的 DNS 指向路由器 IPv4 即可（DHCPv4 下发的就是它）。如果终端额外配置了路由器的 IPv6 地址或境外 IPv6 DNS，查询会绕过 OpenClash 的 IPv4 劫持、由 dnsmasq/上游直接解析，境外域名可能拿到真实或污染 AAAA——脚本移除后已无兜底，请优先保证终端只用 IPv4 DNS。
+- 终端可继续只使用 DHCPv4 下发的路由器 IPv4 DNS。安装本仓库 IPv6 DNS include 后，来自 LAN 的路由器 IPv6 DNS 和硬编码境外 IPv6 DNS 的普通 TCP/UDP 53 也会被接管；DoH/DoT 和缓存 AAAA 仍不受这条规则约束。
 - 修改 IPv6 相关设置后，务必让终端重新获取地址并清 DNS 缓存，否则旧 AAAA 会干扰判断。
 - 只改 Clash YAML 不会关闭 OpenWrt 系统 IPv6。要彻底关掉公网 IPv6，需要停用 WAN6 的地址/前缀获取与委派，并把 LAN 的 `RA 服务`、`DHCPv6 服务`、`NDP 代理` 全部设为关闭，使终端不再获得可公网路由的 IPv6 地址（`fe80::/10` 链路本地地址仍会存在，属正常现象）。
 
 ### 两个订阅入口（内容一致，开关在 UCI）
 
-- 两个订阅入口 `cfg/Custom_Clash.ini` 与 `cfg/Custom_Clash_IPv6.ini` 内容完全一致（只有首行注释互相指认），都引用同一份基础模板 `cfg/Custom_Clash_Base.yaml`。
+- 两个订阅入口 `cfg/Custom_Clash.ini` 与 `cfg/Custom_Clash_IPv6.ini` 内容完全一致，都引用同一份基础模板 `cfg/Custom_Clash_Base.yaml`。
 - 基础模板顶层写死 `ipv6: false`：`ipv6_dns=0` 时它就是最终值（AAAA 全空、国内外全走 IPv4）；`ipv6_dns=1` 时 `yml_change.sh` 会强制改写成 `ipv6: true` + `dns.ipv6: true`（国内原生 IPv6 + 境外 IPv4）。因此**真正的开关在 UCI，不在模板**。
-- **推荐入口是 `cfg/Custom_Clash.ini`**——名字不再暗示 IPv4-only，两个入口产物完全一致。`cfg/Custom_Clash_IPv6.ini` 内容与它相同（只有首行注释互相指认），仅为不打断历史 `custom_template_url` 配置而保留，可以随时互换或删除。
+- **推荐入口是 `cfg/Custom_Clash.ini`**——名字不再暗示 IPv4-only，两个入口产物完全一致。`cfg/Custom_Clash_IPv6.ini` 内容与它相同，仅为不打断历史 `custom_template_url` 配置而保留，可以随时互换或删除。
 - 切换入口（改完重新下载订阅才会生效，见「原生覆写模块」里的更新订阅命令）：`uci set openclash.@config_subscribe[0].custom_template_url='.../cfg/Custom_Clash.ini' && uci commit openclash`；因为两个入口产物一致，切换本身不会改变任何行为。
-- 两个入口模板均不使用 `fallback`；域名 DNS 分流完全由 `nameserver-policy` 负责，避免未知域名回落到运营商明文 DNS。
-
-## 客户端自带 SSRF 校验时报「resolves to a non-public IP address」
-
-现象：自带 SSRF 保护的工具（部分 MCP/爬虫，以及 DeepSeek Harness 的 `web_fetch`）在抓 `raw.githubusercontent.com`、`api.tavily.com` 等境外地址时报：
-
-```
-Error: URL hostname "raw.githubusercontent.com" resolves to a non-public IP address
-```
-
-根因（已定位到代码）：本方案用 fake-IP 模式，境外域名在**路由器 DNS** 上解析成 `198.18.0.0/16`；而这类工具在发请求前会用 `node:dns` 本地解析并逐个校验地址必须是「公网单播」。`198.18.0.0/15` 在 `ipaddr.js` 中归类为 `benchmarking`，不是 `unicast`，于是直接被 `WEB_BLOCKED_URL` 拦掉——**网络其实是通的，是客户端的地址校验过不去**。
-
-```sh
-nslookup raw.githubusercontent.com        # 198.18.0.8（fake-IP，被判定非公网）
-```
-
-### DeepSeek Harness：插件解决，路由器不做让步
-
-DSH 侧改用插件，路由器与订阅不再需要为它做任何特殊处理：
-**[fqscfqj/dsh-web-fetch-fakeip](https://github.com/fqscfqj/dsh-web-fetch-fakeip)**
-
-它复用上游 `dsh-web-fetch-http` 的 provider，只把地址校验放宽到配置的 `allowCidrs`
-（填 `fake-ip-range` 即可），环回 / RFC1918 / link-local / CGNAT / 云元数据地址仍然全部拦死。
-插件是 userland 文件 + 一段 profile 补丁，DSH 升级不覆盖。
-
-因此本仓库**不再内置** `fake-ip-filter` 放行条目，路由器本地列表里对应的四行也已移除：
-`github*` / `tavily` 重新拿到 fake-IP，流量依旧被 redirect 进内核，由 TLS SNI 嗅探命中
-`GEOSITE,github` / `Download`（含 `githubusercontent.com`）等域名规则走代理，分流不受影响。
-
-### 其它工具仍报错时：按域名单独放行
-
-若某个没有插件机制的工具（第三方 MCP、爬虫）仍然报同样的错，再针对那一个域名放行即可：
-
-```yaml
-# cfg/Custom_Clash_Base.yaml 的 dns.fake-ip-filter
-- "+.example.com"
-```
-
-并在路由器 `/etc/openclash/custom/openclash_custom_fake_filter.list` 追加同样一行
-（本地列表不依赖 GitHub raw 的 CDN 缓存）。
-注意：这类域名会连带拿到真实 AAAA，双栈终端可能先试一次 IPv6；兜底脚本移除后不再有快速拒绝——未屏蔽的站点可能直接走 IPv6（绕过代理），被墙站点要等 IPv6 超时才回落 IPv4。如果在意，给这类域名配 `nameserver-policy` 让它走 IPv4，或在终端侧关掉 IPv6。
-
-### 通用兜底：让工具走代理
-
-让工具走代理，代理侧解析域名时该工具会**跳过**公网校验（其源码注释原文：*"A proxied hop skips those checks because the proxy resolves the origin"*）。DeepSeek Harness 读取代理环境变量，且**只有 Harness home 目录下的 `.env`** 允许设置代理名（`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`，在工作区 `.env` 里设会被拒绝），所以写在 `~/.dsh/.env`（Windows：`C:\Users\<用户>\.dsh\.env`）：
-
-```ini
-HTTP_PROXY=http://Clash:<面板密码>@192.168.2.1:7890
-HTTPS_PROXY=http://Clash:<面板密码>@192.168.2.1:7890
-NO_PROXY=localhost,127.0.0.1,::1
-```
-
-改完**重启 DSH** 生效（启动时读取一次）。取舍：整个 DSH 进程（含模型 API 与 bash 子进程）都走这个代理——国内域名由 OpenClash 规则直连、境外走节点，行为与透明代理一致，但**路由器/OpenClash 不可用时 DSH 的网络也会不可用**；删掉该文件并重启即恢复直连。
+- 两个入口模板的 DNS 均不使用 `dns.fallback`；域名 DNS 分流完全由 `nameserver-policy` 负责，避免未知域名回落到运营商明文 DNS。
 
 ## 路由器与 BT/PT
 
@@ -355,7 +302,9 @@ NO_PROXY=localhost,127.0.0.1,::1
 - 上述端口策略会让其他未识别的自定义端口流量一并直连；这是下载兼容性优先的取舍。
 - IPv6 侧的 BT/PT 入站与直连不需要任何规则（本方案从不拦截入站方向），对等连接仍可用原生 IPv6。
 
-## 策略组自动切换（url-test）
+## 策略组自动切换
+
+2026-11 当前自建与下载组使用 `fallback`，候选池使用 `url-test`，参数由上方原生覆写模块统一管理。下列 2026-10 的下载节点、探测地址和参数记录用于解释内核行为及历史故障，不再代表当前下载组定义。
 
 ### 内核行为（对照 mihomo 源码确认）
 
