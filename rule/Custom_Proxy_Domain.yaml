@@ -1,7 +1,7 @@
 # Generated from rule/Custom_Proxy.list
 # REPO: https://github.com/Aethersailor/Custom_OpenClash_Rules
 # SOURCE: https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/main/rule/Custom_Proxy.list
-# TOTAL: 27
+# TOTAL: 26
 # NOTE: 已移除被 GEOSITE,google 覆盖的冗余项(gstatic.com/clientservices.googleapis.com/mtalk.google.com/dns.google)
 #       已移除被 GEOSITE,microsoft 覆盖的冗余项(onedrive.live.com)
 #       Google Play 下载链路依赖 googleapis.cn/services.googleapis.cn 走代理；
@@ -14,7 +14,6 @@ payload:
   - DOMAIN-SUFFIX,arduino.cc
   - DOMAIN-SUFFIX,cloudsync-prod.s3.us-east-1.amazonaws.com
   - DOMAIN-SUFFIX,dmhy.org
-  - DOMAIN-SUFFIX,deepseek.com
   - DOMAIN-SUFFIX,hoyolab.com
   - DOMAIN-SUFFIX,hoyoverse.com
   - DOMAIN-SUFFIX,ip.sb

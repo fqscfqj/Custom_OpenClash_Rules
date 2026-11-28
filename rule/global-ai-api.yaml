@@ -1,8 +1,8 @@
 # Generated from rule/global-ai-api.list
 # REPO: https://github.com/Aethersailor/Custom_OpenClash_Rules
 # PURPOSE: 补充 GEOSITE,category-ai-!cn 可能遗漏的境外 AI 服务域名
-# NOTE: 中国 AI 服务(deepseek/zhipu/yiyan 等)不收录,依赖 GEOSITE,cn 兜底直连
-# TOTAL: 27
+# NOTE: 中国 AI 服务默认不收录；DeepSeek 作为例外加入本规则集，经 AI服务 组代理
+# TOTAL: 28
 
 payload:
   - DOMAIN-SUFFIX,openai.com
@@ -29,3 +29,4 @@ payload:
   - DOMAIN-SUFFIX,hf.co
   - DOMAIN-SUFFIX,api.meta.ai
   - DOMAIN-SUFFIX,api.xiaomimimo.com
+  - DOMAIN-SUFFIX,deepseek.com
