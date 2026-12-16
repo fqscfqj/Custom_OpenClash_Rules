@@ -81,6 +81,8 @@ dns:
     - "+.ip6-loopback"
     - "*.ip6-localnet"
     - "+.ip6-mcastprefix"
+    # Qoder: fake-ip 下 TLS EOF，整个 qoder.sh 改为真实 IP 解析（仍按 qoder.sh 规则走 AI服务 代理）
+    - "+.qoder.sh"
   default-nameserver:
     - 202.102.152.3
     - 223.5.5.5
