@@ -1,7 +1,7 @@
 # Generated from rule/Custom_Direct.list
 # REPO: https://github.com/Aethersailor/Custom_OpenClash_Rules
 # SOURCE: https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/main/rule/Custom_Direct.list
-# TOTAL: 488
+# TOTAL: 489
 
 payload:
   - DOMAIN-KEYWORD,m-team
@@ -488,6 +488,13 @@ payload:
   - DOMAIN-SUFFIX,alipan.com
   - DOMAIN-SUFFIX,aliyundrive.com
   - DOMAIN-SUFFIX,pan.quark.cn
+  # PikPak 网盘（官网/API、下载直链、WebDAV 与备用域名均直连）
+  - DOMAIN-SUFFIX,mypikpak.com
+  - DOMAIN-SUFFIX,mypikpak.net
+  - DOMAIN-SUFFIX,pickpackapp.com
+  - DOMAIN-SUFFIX,pikpak.io
+  - DOMAIN-SUFFIX,pikpak.me
+  - DOMAIN-SUFFIX,pikpakdrive.com
   # 开发者镜像源
   - DOMAIN-SUFFIX,registry.npmmirror.com
   - DOMAIN-SUFFIX,pypi.tuna.tsinghua.edu.cn

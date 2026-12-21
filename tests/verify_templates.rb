@@ -126,6 +126,9 @@ STANDARD_FILTER_CASES = {
   '⬇️ 下载自动选择' => ['⬇️ 下载专用 01', '下载专享 01']
 }.freeze
 
+# PikPak 官网/API、下载直链、WebDAV 及备用域名，统一走自定义直连。
+PIKPAK_DIRECT_DOMAINS = %w[mypikpak.com mypikpak.net pickpackapp.com pikpak.io pikpak.me pikpakdrive.com].freeze
+
 ALLOWED_PAYLOAD_TYPES = %w[DOMAIN DOMAIN-SUFFIX DOMAIN-KEYWORD GEOSITE IP-CIDR IP-CIDR6 DST-PORT SRC-PORT].freeze
 
 $checks = 0
@@ -591,6 +594,11 @@ check_equal([], local_rule_refs - payload_files, 'rules reference missing local 
 check_equal([], payload_files - local_rule_refs, 'unreferenced local payload files exist')
 payloads = {}
 payload_files.each { |name| payloads[name] = check_payload(File.join(RULE_DIR, name)) }
+
+direct_domains = payloads.fetch('Custom_Direct_Domain.yaml')
+PIKPAK_DIRECT_DOMAINS.each do |domain|
+  check(direct_domains.include?('DOMAIN-SUFFIX,' + domain), 'PikPak domain must remain on the direct ruleset: ' + domain)
+end
 
 port_payload = payloads.fetch('Custom_Port_Direct.yaml')
 ranges = port_payload.select { |entry| entry.start_with?('DST-PORT,') }.map do |entry|
