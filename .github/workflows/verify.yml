@@ -1,0 +1,28 @@
+name: Verify OpenClash templates
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Check whitespace and template invariants
+        run: |
+          git diff --check
+          ruby tests/verify_templates.rb
+      - name: Test with the native OpenClash overwrite engine
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://raw.githubusercontent.com/vernesong/OpenClash/c5c7bfa6cbd675c2ed0ae53ccffdd6bf30321825/luci-app-openclash/root/usr/share/openclash/YAML.rb -o "$RUNNER_TEMP/openclash-YAML.rb"
+          echo "4a69b0daece728f2dbf80018a953a0f1b7890101433c10507b9476bdbd46a291  $RUNNER_TEMP/openclash-YAML.rb" | sha256sum --check
+          ruby tests/verify_overwrite.rb "$RUNNER_TEMP/openclash-YAML.rb" cfg/overwrite/Custom_Clash.conf
