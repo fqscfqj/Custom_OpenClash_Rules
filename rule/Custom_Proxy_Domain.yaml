@@ -1,7 +1,7 @@
 # Generated from rule/Custom_Proxy.list
 # REPO: https://github.com/Aethersailor/Custom_OpenClash_Rules
 # SOURCE: https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/main/rule/Custom_Proxy.list
-# TOTAL: 26
+# TOTAL: 32
 # NOTE: 已移除被 GEOSITE,google 覆盖的冗余项(gstatic.com/clientservices.googleapis.com/mtalk.google.com/dns.google)
 #       已移除被 GEOSITE,microsoft 覆盖的冗余项(onedrive.live.com)
 #       Google Play 下载链路依赖 googleapis.cn/services.googleapis.cn 走代理；
@@ -36,3 +36,10 @@ payload:
   - DOMAIN-SUFFIX,nextdns.io
   - DOMAIN-SUFFIX,opendns.com
   - DOMAIN-SUFFIX,quad9.net
+  # PikPak 官网/API/登录/地区检测走代理；下载直链、WebDAV 与 PCDN 已在 Custom_Direct_Domain 中先行直连
+  - DOMAIN-SUFFIX,mypikpak.com
+  - DOMAIN-SUFFIX,mypikpak.net
+  - DOMAIN-SUFFIX,pickpackapp.com
+  - DOMAIN-SUFFIX,pikpak.io
+  - DOMAIN-SUFFIX,pikpak.me
+  - DOMAIN-SUFFIX,pikpakdrive.com

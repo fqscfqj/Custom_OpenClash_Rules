@@ -126,10 +126,27 @@ STANDARD_FILTER_CASES = {
   '⬇️ 下载自动选择' => ['⬇️ 下载专用 01', '下载专享 01']
 }.freeze
 
-# PikPak 官网/API、下载直链、WebDAV 及备用域名，统一走自定义直连。
-PIKPAK_DIRECT_DOMAINS = %w[mypikpak.com mypikpak.net pickpackapp.com pikpak.io pikpak.me pikpakdrive.com].freeze
+# PikPak 官网/API/登录走代理；下载、播放、PCDN 与 WebDAV 端点走直连。
+PIKPAK_PROXY_DOMAINS = %w[mypikpak.com mypikpak.net pickpackapp.com pikpak.io pikpak.me pikpakdrive.com].freeze
+PIKPAK_DIRECT_SUFFIXES = %w[
+  dav.mypikpak.com dav.mypikpak.net dl.pikpak.io
+  idx.shub.mypikpak.com rp.shub.mypikpak.com hub5pr.mypikpak.com hub5emu.mypikpak.com
+  hub5pnc.mypikpak.com hub5u.mypikpak.com hub.dcdn.mypikpak.com
+  dlandroid.rcv.sandai.net hub5idx.v6.shub.sandai.net hub5pn.wap.sandai.net
+  hub5pnc.sandai.net hub5pr.v6.phub.sandai.net hubciddata.sandai.net
+].freeze
+PIKPAK_DIRECT_REGEX_SAMPLES = %w[
+  dl-a10b-0393.mypikpak.com dl-z01a-0053.mypikpak.net
+  dl-a10b-0001.pikpak.io dl-a10b-0001.pikpak.me dl-a10b-0001.pikpakdrive.com
+  vod0393-aliyun18-vip-lixian.mypikpak.com
+].freeze
+PIKPAK_WEB_SAMPLES = %w[
+  mypikpak.com www.mypikpak.com api-drive.mypikpak.com user.mypikpak.com access.mypikpak.com
+  api-drive.mypikpak.net user.mypikpak.net access.pikpak.me access.pikpakdrive.com
+  pickpackapp.com pikpak.me pikpakdrive.com dav.mypikpak.com dl.pikpak.io
+].freeze
 
-ALLOWED_PAYLOAD_TYPES = %w[DOMAIN DOMAIN-SUFFIX DOMAIN-KEYWORD GEOSITE IP-CIDR IP-CIDR6 DST-PORT SRC-PORT].freeze
+ALLOWED_PAYLOAD_TYPES = %w[DOMAIN DOMAIN-SUFFIX DOMAIN-KEYWORD DOMAIN-REGEX GEOSITE IP-CIDR IP-CIDR6 DST-PORT SRC-PORT].freeze
 
 $checks = 0
 
@@ -376,6 +393,15 @@ def check_payload(path)
       check_equal(2, parts.size, path + ': malformed domain rule ' + entry)
       value = parts[1]
       check(!value.empty? && !value.include?(' ') && !value.start_with?('.') && !value.end_with?('.'), path + ': malformed domain value ' + entry)
+    when 'DOMAIN-REGEX'
+      check_equal(2, parts.size, path + ': malformed domain regex rule ' + entry)
+      pattern = parts[1]
+      check(!pattern.empty? && !pattern.include?(' '), path + ': malformed domain regex value ' + entry)
+      begin
+        Regexp.new(pattern)
+      rescue RegexpError => error
+        check(false, path + ': invalid domain regex ' + entry + ': ' + error.message)
+      end
     when 'GEOSITE'
       check_equal(2, parts.size, path + ': malformed GEOSITE rule ' + entry)
       check(!parts[1].empty? && !parts[1].include?(' '), path + ': malformed GEOSITE value ' + entry)
@@ -596,9 +622,26 @@ payloads = {}
 payload_files.each { |name| payloads[name] = check_payload(File.join(RULE_DIR, name)) }
 
 direct_domains = payloads.fetch('Custom_Direct_Domain.yaml')
-PIKPAK_DIRECT_DOMAINS.each do |domain|
-  check(direct_domains.include?('DOMAIN-SUFFIX,' + domain), 'PikPak domain must remain on the direct ruleset: ' + domain)
+proxy_domains = payloads.fetch('Custom_Proxy_Domain.yaml')
+PIKPAK_PROXY_DOMAINS.each do |domain|
+  check(proxy_domains.include?('DOMAIN-SUFFIX,' + domain), 'PikPak web domain must stay on the proxy ruleset: ' + domain)
+  check(!direct_domains.include?('DOMAIN-SUFFIX,' + domain), 'PikPak web suffix must not be direct: ' + domain)
 end
+PIKPAK_DIRECT_SUFFIXES.each do |domain|
+  check(direct_domains.include?('DOMAIN-SUFFIX,' + domain), 'PikPak download endpoint must stay direct: ' + domain)
+end
+pikpak_download_regexes = direct_domains.select { |entry| entry.start_with?('DOMAIN-REGEX,') }
+                                              .map { |entry| Regexp.new(entry.delete_prefix('DOMAIN-REGEX,')) }
+check_equal(2, pikpak_download_regexes.size, 'unexpected PikPak download regex count')
+PIKPAK_DIRECT_REGEX_SAMPLES.each do |sample|
+  check(pikpak_download_regexes.any? { |regex| regex.match?(sample) }, 'PikPak download host must match direct regex: ' + sample)
+end
+PIKPAK_WEB_SAMPLES.each do |sample|
+  check(pikpak_download_regexes.none? { |regex| regex.match?(sample) }, 'PikPak web host must not match direct regex: ' + sample)
+end
+check(rule_position(ini[:rules], '🎯 全球直连', 'Custom_Direct_Domain.yaml') <
+      rule_position(ini[:rules], '🚀 手动选择', 'Custom_Proxy_Domain.yaml'),
+      'PikPak download exceptions must be matched before the proxy web suffixes')
 
 port_payload = payloads.fetch('Custom_Port_Direct.yaml')
 ranges = port_payload.select { |entry| entry.start_with?('DST-PORT,') }.map do |entry|

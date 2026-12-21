@@ -1,7 +1,7 @@
 # Generated from rule/Custom_Direct.list
 # REPO: https://github.com/Aethersailor/Custom_OpenClash_Rules
 # SOURCE: https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/main/rule/Custom_Direct.list
-# TOTAL: 489
+# TOTAL: 501
 
 payload:
   - DOMAIN-KEYWORD,m-team
@@ -488,13 +488,26 @@ payload:
   - DOMAIN-SUFFIX,alipan.com
   - DOMAIN-SUFFIX,aliyundrive.com
   - DOMAIN-SUFFIX,pan.quark.cn
-  # PikPak 网盘（官网/API、下载直链、WebDAV 与备用域名均直连）
-  - DOMAIN-SUFFIX,mypikpak.com
-  - DOMAIN-SUFFIX,mypikpak.net
-  - DOMAIN-SUFFIX,pickpackapp.com
-  - DOMAIN-SUFFIX,pikpak.io
-  - DOMAIN-SUFFIX,pikpak.me
-  - DOMAIN-SUFFIX,pikpakdrive.com
+  # PikPak 下载/播放直链与 WebDAV（官网/API 在 Custom_Proxy_Domain 走代理，此处先行例外）
+  - DOMAIN-REGEX,^dl-[A-Za-z0-9-]+\.(mypikpak\.(com|net)|pikpak\.(io|me)|pikpakdrive\.com)$
+  - DOMAIN-REGEX,^vod[0-9]+-[A-Za-z0-9-]+\.mypikpak\.com$
+  - DOMAIN-SUFFIX,dav.mypikpak.com
+  - DOMAIN-SUFFIX,dav.mypikpak.net
+  - DOMAIN-SUFFIX,dl.pikpak.io
+  # PikPak 客户端 PCDN / 下载加速节点
+  - DOMAIN-SUFFIX,idx.shub.mypikpak.com
+  - DOMAIN-SUFFIX,rp.shub.mypikpak.com
+  - DOMAIN-SUFFIX,hub5pr.mypikpak.com
+  - DOMAIN-SUFFIX,hub5emu.mypikpak.com
+  - DOMAIN-SUFFIX,hub5pnc.mypikpak.com
+  - DOMAIN-SUFFIX,hub5u.mypikpak.com
+  - DOMAIN-SUFFIX,hub.dcdn.mypikpak.com
+  - DOMAIN-SUFFIX,dlandroid.rcv.sandai.net
+  - DOMAIN-SUFFIX,hub5idx.v6.shub.sandai.net
+  - DOMAIN-SUFFIX,hub5pn.wap.sandai.net
+  - DOMAIN-SUFFIX,hub5pnc.sandai.net
+  - DOMAIN-SUFFIX,hub5pr.v6.phub.sandai.net
+  - DOMAIN-SUFFIX,hubciddata.sandai.net
   # 开发者镜像源
   - DOMAIN-SUFFIX,registry.npmmirror.com
   - DOMAIN-SUFFIX,pypi.tuna.tsinghua.edu.cn

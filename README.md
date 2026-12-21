@@ -84,7 +84,7 @@ https://raw.githubusercontent.com/fqscfqj/Custom_OpenClash_Rules/refs/heads/main
 
 规则继续保留原有优先级：本地/Play 例外 → 专用业务/轻量广告/自定义规则 → 国内兜底 → 聚合国外分类 → DNS 端口保护 → BT/PT 端口直连 → 漏网之鱼。
 
-PikPak 相关域名（`mypikpak.com`、`mypikpak.net`、`pickpackapp.com`、`pikpak.io`、`pikpak.me`、`pikpakdrive.com`）显式列入[自定义直连规则](rule/Custom_Direct_Domain.yaml)：官网/API、下载直链与 WebDAV 均走 DIRECT，不占用代理流量，也不再保留独立的 Pikpak 策略组。直连是否可达取决于本地线路；若所在网络无法直连官网或 API，可将对应域名改回代理，下载直链仍可保持直连。
+PikPak 按用途分流：官网/API/登录/地区检测域名（`mypikpak.com`、`mypikpak.net`、`pickpackapp.com`、`pikpak.io`、`pikpak.me`、`pikpakdrive.com`）列入[自定义代理规则](rule/Custom_Proxy_Domain.yaml)，走 `🚀 手动选择`；下载/播放直链、WebDAV 与客户端 PCDN 加速节点（`dl-*`、`vod*`、`dav.mypikpak.com`、`dl.pikpak.io` 及已知 `sandai.net` 加速节点）在[自定义直连规则](rule/Custom_Direct_Domain.yaml)中优先匹配并走 DIRECT，不占用代理流量，也不再保留独立的 Pikpak 策略组。
 
 **BT/PT 兼容优先的取舍未变**：[端口直连规则](rule/Custom_Port_Direct.yaml) 对所有 LAN 客户端生效，未被前面规则识别的非 80/443 流量多数直连（排除 53/784/853/5353/8853）。其他自定义端口也可能直连，不是严格的“仅国内直连”方案。固定下载机可按源 IP 在 OpenClash 访问列表 `RETURN` 绕过纯 IP 对等流量。
 
